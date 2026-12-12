@@ -151,6 +151,10 @@ void loadConfigFromFlash(void) {
     setDefaultCalibration();
   }
 
+  if (cfg.activeProfile >= 2U) {
+    cfg.activeProfile = 0;
+  }
+
   // Guard against corrupt mode values in flash
   if (cfg.savedBootMode > MODE_SWITCH) {
     cfg.savedBootMode = MODE_DS4_GEN1;
@@ -266,8 +270,8 @@ RawHardwareState scanESwapButtons(void) {
 
 uint16_t readRawADCChannel(uint8_t ch) {
   switch (ch) {
-    case 0: return adcDmaBuffer[1]; // PC0 (ADC1_IN1) - LX
-    case 1: return adcDmaBuffer[0]; // PC1 (ADC1_IN2) - LY
+    case 0: return adcDmaBuffer[0]; // PC0 (ADC1_IN1) - LX
+    case 1: return adcDmaBuffer[1]; // PC1 (ADC1_IN2) - LY
     case 2: return adcDmaBuffer[2]; // PC2 (ADC1_IN3) - RX
     case 3: return adcDmaBuffer[3]; // PC3 (ADC1_IN4) - RY
     case 4: return adcDmaBuffer[4]; // PA4 (ADC1_IN9) - L2
