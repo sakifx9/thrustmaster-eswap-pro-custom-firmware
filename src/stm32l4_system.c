@@ -17,7 +17,7 @@ void SystemClock_Config(void) {
   oscillator.HSI48State = RCC_HSI48_ON;
   oscillator.PLL.PLLState = RCC_PLL_ON;
   oscillator.PLL.PLLSource = RCC_PLLSOURCE_HSI;
-  oscillator.PLL.PLLM = RCC_PLLM_DIV1;
+  oscillator.PLL.PLLM = 1U;
   oscillator.PLL.PLLN = 10;
   oscillator.PLL.PLLP = RCC_PLLP_DIV7;
   oscillator.PLL.PLLQ = RCC_PLLQ_DIV2;

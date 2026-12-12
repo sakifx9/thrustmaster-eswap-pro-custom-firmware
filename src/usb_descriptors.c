@@ -71,8 +71,10 @@ static uint8_t const keyboardReportDescriptor[] = {
 static uint8_t const hidConfiguration[] = {
   TUD_CONFIG_DESCRIPTOR(1, 2, 0, HID_CONFIG_LENGTH,
                         TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
-  TUD_HID_DESCRIPTOR(0, 0, sizeof(gamepadReportDescriptor), 0x81, 64, 1),
-  TUD_HID_DESCRIPTOR(1, 0, sizeof(keyboardReportDescriptor), 0x82, 16, 1)
+  TUD_HID_DESCRIPTOR(0, 0, HID_ITF_PROTOCOL_NONE,
+                     sizeof(gamepadReportDescriptor), 0x81, 64, 1),
+  TUD_HID_DESCRIPTOR(1, 0, HID_ITF_PROTOCOL_NONE,
+                     sizeof(keyboardReportDescriptor), 0x82, 16, 1)
 };
 
 static uint8_t const networkConfiguration[] = {
@@ -141,10 +143,31 @@ uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) {
   return NULL;
 }
 
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
+                               hid_report_type_t report_type, uint8_t *buffer,
+                               uint16_t reqlen) {
+  (void)instance;
+  (void)report_id;
+  (void)report_type;
+  (void)buffer;
+  (void)reqlen;
+  return 0;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
+                           hid_report_type_t report_type,
+                           uint8_t const *buffer, uint16_t bufsize) {
+  (void)instance;
+  (void)report_id;
+  (void)report_type;
+  (void)buffer;
+  (void)bufsize;
+}
+
 uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
   (void)langid;
   static const char *const strings[] = {
-    (const char[]){0x09, 0x04},
+    "",
     "Thrustmaster",
     "eSwap Pro Custom Firmware",
     "STM32L433",

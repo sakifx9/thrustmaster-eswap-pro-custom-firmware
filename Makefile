@@ -43,11 +43,11 @@ TINYUSB_SOURCES := \
 	$(TINYUSB_DIR)/src/tusb.c \
 	$(TINYUSB_DIR)/src/common/tusb_fifo.c \
 	$(TINYUSB_DIR)/src/device/usbd.c \
-	$(TINYUSB_DIR)/src/device/usbd_control.c \
 	$(TINYUSB_DIR)/src/class/hid/hid_device.c \
 	$(TINYUSB_DIR)/src/class/net/ecm_rndis_device.c \
 	$(TINYUSB_DIR)/src/class/net/ncm_device.c \
 	$(TINYUSB_DIR)/src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c \
+	$(TINYUSB_DIR)/src/portable/st/stm32_fsdev/fsdev_common.c \
 	$(TINYUSB_DIR)/lib/networking/dhserver.c \
 	$(TINYUSB_DIR)/lib/networking/rndis_reports.c
 LWIP_SOURCES := \
