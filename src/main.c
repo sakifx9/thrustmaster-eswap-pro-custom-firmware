@@ -496,7 +496,6 @@ int main(void) {
   HAL_Init();
   SystemClock_Config();
   eSwap_Hardware_Init();
-  MX_ADC1_DMA_Init();
   loadConfigFromFlash();
 
   // Detect boot-time button combinations at USB plug-in
@@ -547,6 +546,16 @@ int main(void) {
     dhserv_init(&dhcp_config);
     httpd_init();
   }
+
+  uint32_t usbStartTick = HAL_GetTick();
+  while ((HAL_GetTick() - usbStartTick) < 250U) {
+    tud_task();
+    if (activeMode == MODE_WEBUI) {
+      sys_check_timeouts();
+    }
+  }
+
+  MX_ADC1_DMA_Init();
 
   while (1) {
     tud_task();
