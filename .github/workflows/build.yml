@@ -17,13 +17,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install ARM GCC Toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi make
+
+      - name: Fetch firmware dependencies
+        run: |
+          mkdir -p lib
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/STMicroelectronics/STM32CubeL4.git lib/STM32CubeL4
+          git clone --depth 1 \
+            https://github.com/hathach/tinyusb.git lib/tinyusb
+          git clone --depth 1 --branch STABLE-2_2_0_RELEASE \
+            https://github.com/lwip-tcpip/lwip.git lib/lwip
 
       - name: Compile Firmware
         run: make -j$(nproc)
