@@ -10,6 +10,7 @@ void SystemClock_Config(void) {
   RCC_PeriphCLKInitTypeDef peripheralClocks = {0};
 
   HAL_PWREx_ControlVoltageScaling(PWR_REGULATOR_VOLTAGE_SCALE1);
+  HAL_PWREx_EnableVddUSB();
 
   oscillator.OscillatorType = RCC_OSCILLATORTYPE_HSI | RCC_OSCILLATORTYPE_HSI48;
   oscillator.HSIState = RCC_HSI_ON;
@@ -41,6 +42,17 @@ void SystemClock_Config(void) {
   if (HAL_RCCEx_PeriphCLKConfig(&peripheralClocks) != HAL_OK) {
     Error_Handler();
   }
+
+  __HAL_RCC_CRS_CLK_ENABLE();
+  RCC_CRSInitTypeDef crs = {0};
+  crs.Prescaler = RCC_CRS_SYNC_DIV1;
+  crs.Source = RCC_CRS_SYNC_SOURCE_USB;
+  crs.Polarity = RCC_CRS_SYNC_POLARITY_RISING;
+  crs.ReloadValue = __HAL_RCC_CRS_RELOADVALUE_CALCULATE(48000000U, 1000U);
+  crs.ErrorLimitValue = RCC_CRS_ERRORLIMIT_DEFAULT;
+  crs.HSI48CalibrationValue = RCC_CRS_HSI48CALIBRATION_DEFAULT;
+  HAL_RCCEx_CRSConfig(&crs);
+
   __HAL_RCC_USB_CLK_ENABLE();
 
   __HAL_RCC_GPIOA_CLK_ENABLE();
