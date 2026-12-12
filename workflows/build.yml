@@ -1,0 +1,35 @@
+name: Build STM32L4 eSwap Pro Firmware
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install ARM GCC Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi make
+
+      - name: Compile Firmware
+        run: make -j$(nproc)
+
+      - name: Upload Compiled Firmware Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eswap-pro-firmware
+          path: |
+            build/*.bin
+            build/*.hex
+            build/*.elf
