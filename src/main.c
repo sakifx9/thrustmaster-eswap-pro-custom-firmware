@@ -19,6 +19,7 @@
 #include "tusb.h"
 #include "lwip/init.h"
 #include "lwip/netif.h"
+#include "netif/ethernet.h"
 #include "lwip/timeouts.h"
 #include "lwip/apps/httpd.h"
 #include "dhserver.h"
@@ -51,44 +52,6 @@
 // ============================================================================
 // 2. USB DEVICE MODES & CONFIGURATION STRUCTS
 // ============================================================================
-typedef enum {
-  MODE_DS4_GEN1 = 0, // 0x054C:0x05C4 (Default)
-  MODE_XBOX360  = 1, // 0x045E:0x028E
-  MODE_SWITCH   = 2, // 0x0F0D:0x0092
-  MODE_WEBUI    = 3  // RNDIS/ECM USB Network Adapter (transient, not saved over console mode)
-} ControllerMode;
-
-typedef struct {
-  uint8_t type; // 0 = Disabled, 1 = Gamepad Button, 2 = Keyboard Key (USB HID Usage ID)
-  uint8_t code; // Gamepad bit index (0..13) or HID Keycode (e.g., 0x2C = Space)
-} BackBtnBind;
-
-typedef struct {
-  uint16_t min;
-  uint16_t center;
-  uint16_t max;
-} AxisCalib;
-
-typedef struct {
-  uint16_t min;
-  uint16_t max;
-} TriggerCalib;
-
-typedef struct {
-  uint32_t     magic;
-  uint8_t      activeProfile;
-  uint8_t      savedBootMode;  // Persists MODE_DS4_GEN1, MODE_XBOX360, or MODE_SWITCH
-  uint8_t      reserved[2];
-  BackBtnBind  profiles[2][4]; // [Profile 0..1][M1..M4]
-  AxisCalib    sticks[4];      // 0: LX, 1: LY, 2: RX, 3: RY
-  TriggerCalib triggers[2];    // 0: L2, 1: R2
-} ControllerConfig;
-
-typedef struct {
-  uint32_t directMask;   // 12 direct GPIO inputs (PB0..3,7, PC8..9,14..15, PD2, PH0..1,3, PA10)
-  uint8_t  backPaddles;  // Bits 0..3 = M1..M4
-} RawHardwareState;
-
 // Global State
 ControllerConfig cfg;
 ControllerMode activeMode = MODE_DS4_GEN1;
@@ -97,8 +60,6 @@ static char dynamicHttpResponse[2048];
 static uint32_t lastReportTick = 0;
 
 // Forward Declarations
-void SystemClock_Config(void);
-void MX_ADC1_DMA_Init(void);
 void runPotentiometerCalibration(void);
 
 // ============================================================================
@@ -531,9 +492,6 @@ static dhcp_config_t dhcp_config = {
   .entries = dhcp_entries
 };
 
-extern err_t netif_init_cb(struct netif *netif);
-extern void ethernet_input(void);
-
 int main(void) {
   HAL_Init();
   SystemClock_Config();
@@ -579,11 +537,11 @@ int main(void) {
     saveConfigToFlash();
   }
 
-  tusb_init();
+  tusb_init(0, NULL);
 
   if (activeMode == MODE_WEBUI) {
     lwip_init();
-    netif_add(&netif_data, &ipaddr, &netmask, &gw, NULL, netif_init_cb, (netif_input_fn)ethernet_input);
+    netif_add(&netif_data, &ipaddr, &netmask, &gw, NULL, netif_init_cb, ethernet_input);
     netif_set_default(&netif_data);
     netif_set_up(&netif_data);
     dhserv_init(&dhcp_config);

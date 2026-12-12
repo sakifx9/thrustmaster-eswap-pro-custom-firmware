@@ -1,0 +1,44 @@
+#ifndef LWIPOPTS_H
+#define LWIPOPTS_H
+
+#define NO_SYS 1
+#define SYS_LIGHTWEIGHT_PROT 0
+
+#define LWIP_IPV4 1
+#define LWIP_ARP 1
+#define LWIP_ETHERNET 1
+#define LWIP_ICMP 1
+#define LWIP_RAW 0
+#define LWIP_UDP 1
+#define LWIP_TCP 1
+#define LWIP_DHCP 0
+#define LWIP_DNS 0
+#define LWIP_NETCONN 0
+#define LWIP_SOCKET 0
+#define LWIP_NETIF_API 0
+#define LWIP_NETIF_LINK_CALLBACK 1
+#define LWIP_NETIF_STATUS_CALLBACK 1
+#define LWIP_NETIF_LOOPBACK 0
+
+#define LWIP_TIMERS 1
+#define LWIP_HTTPD 1
+#define LWIP_HTTPD_CUSTOM_FILES 1
+#define LWIP_HTTPD_SSI 0
+#define LWIP_HTTPD_CGI 0
+#define LWIP_HTTPD_SUPPORT_POST 0
+#define LWIP_HTTPD_DYNAMIC_HEADERS 0
+
+#define MEM_ALIGNMENT 4
+#define MEM_SIZE (8 * 1024)
+#define MEMP_NUM_PBUF 16
+#define PBUF_POOL_SIZE 8
+#define PBUF_POOL_BUFSIZE 1600
+#define TCP_MSS 1460
+#define TCP_WND (4 * TCP_MSS)
+#define TCP_SND_BUF (4 * TCP_MSS)
+#define TCP_SND_QUEUELEN 16
+
+#define ETH_PAD_SIZE 0
+#define LWIP_STATS 0
+
+#endif
