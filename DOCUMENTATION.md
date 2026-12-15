@@ -2,7 +2,7 @@
 
 ## 1. Architecture Overview
 
-This repository provides a clean-room, bare-metal C11 firmware for the **Thrustmaster eSwap Pro** controller (`STM32L433` Cortex-M4F MCU, 256 KB Flash, 64 KB SRAM).
+This repository provides a clean-room, bare-metal C11 firmware for the **Thrustmaster eSwap Pro** (`STM32L433` Cortex-M4F MCU, 256 KB Flash, 64 KB SRAM).
 
 * **True 1000 Hz Polling:** Full-Speed USB (`12 Mbps`) with `1 ms` polling intervals (`bInterval = 1`), clocked via internal `HSI48` synchronized by the STM32L4 Clock Recovery System (`CRS`) to USB SOF frames.
 * **Dual Configuration Channels:**
@@ -114,4 +114,4 @@ make -j"$(nproc)"
 ## 6. Contributors
 
 * **Sakif (`@sakifx9`)** — Project creator, hardware reverse engineering, STM32L433 target testing
-* **Gemini** — Firmware protocol architecture, USB HID `0xFFF0` descriptors, host test suite, and documentation
+* **Gemini CLI** — Firmware protocol architecture, USB HID `0xFFF0` descriptors, host test suite, and documentation

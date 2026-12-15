@@ -41,4 +41,4 @@ make -j"$(nproc)"
 ## Contributors
 
 * **Sakif (`@sakifx9`)** — Project creator & hardware reverse engineering
-* **Gemini** — Firmware protocol implementation, host unit tests, & documentation
+* **Gemini CLI** — Firmware protocol implementation, host unit tests, & documentation
