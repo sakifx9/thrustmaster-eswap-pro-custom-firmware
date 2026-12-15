@@ -114,4 +114,4 @@ make -j"$(nproc)"
 ## 6. Contributors
 
 * **Sakif (`@sakifx9`)** — Project creator, hardware reverse engineering, STM32L433 target testing
-* **Gemini CLI** — Firmware protocol architecture, USB HID `0xFFF0` descriptors, host test suite, and documentation
+* **Gemini (`@gemini-code-assist`)** — Firmware protocol architecture, USB HID `0xFFF0` descriptors, host test suite, and documentation
