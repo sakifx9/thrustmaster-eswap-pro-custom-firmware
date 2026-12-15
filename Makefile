@@ -26,7 +26,7 @@ INCLUDES := \
 	-I$(LWIP_DIR)/src/include/ipv4
 
 CFLAGS := $(CPU_FLAGS) $(DEFINES) $(INCLUDES) \
-	-O2 -g -std=c11 -Wall -Wextra -ffunction-sections -fdata-sections
+	-O2 -g -std=gnu11 -Wall -Wextra -ffunction-sections -fdata-sections
 LDFLAGS := $(CPU_FLAGS) -TSTM32L4xx.ld \
 	-Wl,--gc-sections -Wl,-Map=$(TARGET).map \
 	--specs=nano.specs --specs=nosys.specs
