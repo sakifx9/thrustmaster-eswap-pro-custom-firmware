@@ -1,4 +1,5 @@
 #include "main.h"
+#include "eswap_protocol.h"
 #include "tusb.h"
 #include "class/net/net_device.h"
 #include <string.h>
@@ -12,6 +13,7 @@
 #define NET_CONFIG_LENGTH (TUD_CONFIG_DESC_LEN + TUD_RNDIS_DESC_LEN)
 
 static uint8_t const gamepadReportDescriptor[] = {
+  // Collection 1: Standard Gamepad Input (Report ID 0x01)
   0x05, 0x01,       // Usage Page (Generic Desktop)
   0x09, 0x05,       // Usage (Game Pad)
   0xA1, 0x01,       // Collection (Application)
@@ -61,6 +63,40 @@ static uint8_t const gamepadReportDescriptor[] = {
   0x75, 0x08,       //   Report Size (8)
   0x95, 0x01,       //   Report Count (1)
   0x81, 0x03,       //   Input (Constant, Variable, Absolute)
+  0xC0,             // End Collection
+
+  // Collection 2: Vendor-Defined WebHID Configuration (Usage Page 0xFFF0)
+  0x06, 0xF0, 0xFF, // Usage Page (Vendor Defined 0xFFF0)
+  0x09, 0x01,       // Usage (0x01)
+  0xA1, 0x01,       // Collection (Application)
+  0x15, 0x00,       //   Logical Minimum (0)
+  0x26, 0xFF, 0x00, //   Logical Maximum (255)
+  0x75, 0x08,       //   Report Size (8)
+  // Feature Report 0xE0: Device Mode & Firmware Status (8 bytes)
+  0x85, 0xE0,       //   Report ID (0xE0)
+  0x09, 0xE0,       //   Usage (0xE0)
+  0x95, 0x08,       //   Report Count (8)
+  0xB1, 0x02,       //   Feature (Data, Variable, Absolute)
+  // Feature Report 0xF0: Profile 0 Paddle Configuration (16 bytes)
+  0x85, 0xF0,       //   Report ID (0xF0)
+  0x09, 0xF0,       //   Usage (0xF0)
+  0x95, 0x10,       //   Report Count (16)
+  0xB1, 0x02,       //   Feature (Data, Variable, Absolute)
+  // Feature Report 0xF1: Profile 1 Paddle Configuration (16 bytes)
+  0x85, 0xF1,       //   Report ID (0xF1)
+  0x09, 0xF1,       //   Usage (0xF1)
+  0x95, 0x10,       //   Report Count (16)
+  0xB1, 0x02,       //   Feature (Data, Variable, Absolute)
+  // Feature Report 0xF2: Active Profile & M1..M4 Mapping Table (8 bytes)
+  0x85, 0xF2,       //   Report ID (0xF2)
+  0x09, 0xF2,       //   Usage (0xF2)
+  0x95, 0x08,       //   Report Count (8)
+  0xB1, 0x02,       //   Feature (Data, Variable, Absolute)
+  // Feature Report 0xF3: Commit Configuration to STM32 Flash (4 bytes)
+  0x85, 0xF3,       //   Report ID (0xF3)
+  0x09, 0xF3,       //   Usage (0xF3)
+  0x95, 0x04,       //   Report Count (4)
+  0xB1, 0x02,       //   Feature (Data, Variable, Absolute)
   0xC0              // End Collection
 };
 
@@ -71,10 +107,8 @@ static uint8_t const keyboardReportDescriptor[] = {
 static uint8_t const hidConfiguration[] = {
   TUD_CONFIG_DESCRIPTOR(1, 2, 0, HID_CONFIG_LENGTH,
                         TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
-  TUD_HID_DESCRIPTOR(0, 0, HID_ITF_PROTOCOL_NONE,
-                     sizeof(gamepadReportDescriptor), 0x81, 64, 1),
-  TUD_HID_DESCRIPTOR(1, 0, HID_ITF_PROTOCOL_NONE,
-                     sizeof(keyboardReportDescriptor), 0x82, 16, 1)
+  TUD_HID_DESCRIPTOR(0, 0, sizeof(gamepadReportDescriptor), 0x81, 64, 1),
+  TUD_HID_DESCRIPTOR(1, 0, sizeof(keyboardReportDescriptor), 0x82, 16, 1)
 };
 
 static uint8_t const networkConfiguration[] = {
@@ -146,28 +180,31 @@ uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) {
 uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
                                hid_report_type_t report_type, uint8_t *buffer,
                                uint16_t reqlen) {
-  (void)instance;
-  (void)report_id;
-  (void)report_type;
-  (void)buffer;
-  (void)reqlen;
+  if (instance == 0 && report_type == HID_REPORT_TYPE_FEATURE) {
+    return eswap_handle_get_feature_report(&cfg, activeMode, flashCommitCount,
+                                           lastFlashCommitStatus, report_id,
+                                           buffer, reqlen);
+  }
   return 0;
 }
 
 void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
                            hid_report_type_t report_type,
                            uint8_t const *buffer, uint16_t bufsize) {
-  (void)instance;
-  (void)report_id;
-  (void)report_type;
-  (void)buffer;
-  (void)bufsize;
+  if (instance == 0 && report_type == HID_REPORT_TYPE_FEATURE) {
+    bool requestFlashCommit = false;
+    if (eswap_handle_set_feature_report(&cfg, activeMode, report_id, buffer,
+                                        bufsize, &requestFlashCommit) &&
+        requestFlashCommit) {
+      saveConfigToFlash();
+    }
+  }
 }
 
 uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
   (void)langid;
   static const char *const strings[] = {
-    "",
+    (const char[]){0x09, 0x04},
     "Thrustmaster",
     "eSwap Pro Custom Firmware",
     "STM32L433",

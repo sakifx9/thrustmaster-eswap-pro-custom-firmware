@@ -1,5 +1,6 @@
 CC := arm-none-eabi-gcc
 OBJCOPY := arm-none-eabi-objcopy
+HOST_CC ?= gcc
 
 BUILD_DIR := build
 TARGET := $(BUILD_DIR)/eswap-pro
@@ -25,6 +26,8 @@ LDFLAGS := $(CPU_FLAGS) -TSTM32L4xx.ld \
 	--specs=nano.specs --specs=nosys.specs
 LDLIBS := -lc -lm -lnosys
 
+HOST_CFLAGS := -std=gnu11 -O2 -g -Wall -Wextra -Isrc -DUNIT_TEST_HOST
+
 HAL_SOURCES := \
 	$(HAL_DIR)/Src/stm32l4xx_hal.c \
 	$(HAL_DIR)/Src/stm32l4xx_hal_gpio.c \
@@ -43,6 +46,7 @@ TINYUSB_SOURCES := \
 	$(TINYUSB_DIR)/src/tusb.c \
 	$(TINYUSB_DIR)/src/common/tusb_fifo.c \
 	$(TINYUSB_DIR)/src/device/usbd.c \
+	$(TINYUSB_DIR)/src/device/usbd_control.c \
 	$(TINYUSB_DIR)/src/class/hid/hid_device.c \
 	$(TINYUSB_DIR)/src/class/net/ecm_rndis_device.c \
 	$(TINYUSB_DIR)/src/class/net/ncm_device.c \
@@ -58,6 +62,7 @@ LWIP_SOURCES := \
 	$(LWIP_DIR)/src/apps/http/fs.c
 PROJECT_SOURCES := \
 	src/main.c \
+	src/eswap_protocol.c \
 	src/stm32l4_system.c \
 	src/usb_descriptors.c \
 	src/net_glue.c
@@ -66,9 +71,16 @@ C_SOURCES := $(PROJECT_SOURCES) $(HAL_SOURCES) $(CMSIS_SOURCES) \
 OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) \
 	$(BUILD_DIR)/src/startup_stm32l4xx.o
 
-.PHONY: all clean
+.PHONY: all clean test
 
 all: $(TARGET).bin $(TARGET).hex
+
+test: $(BUILD_DIR)/test_firmware_host
+	./$(BUILD_DIR)/test_firmware_host
+
+$(BUILD_DIR)/test_firmware_host: tests/test_firmware_host.c src/eswap_protocol.c src/eswap_protocol.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_CFLAGS) tests/test_firmware_host.c src/eswap_protocol.c -o $@
 
 $(TARGET).elf: $(OBJECTS) STM32L4xx.ld
 	@mkdir -p $(@D)

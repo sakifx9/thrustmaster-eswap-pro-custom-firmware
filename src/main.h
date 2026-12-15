@@ -4,41 +4,9 @@
 #include "stm32l4xx_hal.h"
 #include "lwip/apps/fs.h"
 #include "lwip/netif.h"
+#include "eswap_protocol.h"
 #include <stdbool.h>
 #include <stdint.h>
-
-typedef enum {
-  MODE_DS4_GEN1 = 0,
-  MODE_XBOX360  = 1,
-  MODE_SWITCH   = 2,
-  MODE_WEBUI    = 3
-} ControllerMode;
-
-typedef struct {
-  uint8_t type;
-  uint8_t code;
-} BackBtnBind;
-
-typedef struct {
-  uint16_t min;
-  uint16_t center;
-  uint16_t max;
-} AxisCalib;
-
-typedef struct {
-  uint16_t min;
-  uint16_t max;
-} TriggerCalib;
-
-typedef struct {
-  uint32_t magic;
-  uint8_t activeProfile;
-  uint8_t savedBootMode;
-  uint8_t reserved[2];
-  BackBtnBind profiles[2][4];
-  AxisCalib sticks[4];
-  TriggerCalib triggers[2];
-} ControllerConfig;
 
 typedef struct {
   uint32_t directMask;
@@ -48,6 +16,8 @@ typedef struct {
 extern ControllerConfig cfg;
 extern ControllerMode activeMode;
 extern volatile uint16_t adcDmaBuffer[8];
+extern uint8_t flashCommitCount;
+extern uint8_t lastFlashCommitStatus;
 
 void SystemClock_Config(void);
 void MX_ADC1_DMA_Init(void);

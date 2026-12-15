@@ -1,18 +1,21 @@
 /**
- * Thrustmaster eSwap Pro Custom Open-Source Firmware (STM32L4)
+ * Thrustmaster eSwap Pro Custom Open-Source Firmware (STM32L433)
  * Features:
- *  - True 1000 Hz (1 ms) USB polling rate
- *  - Persistent console mode saved in STM32 internal flash (defaults to Gen 1 DS4)
+ *  - True 1000 Hz (1 ms) USB Full-Speed polling rate
+ *  - Persistent console mode & 2-profile paddle configuration in STM32 internal flash
+ *  - Vendor HID Collection (Usage Page 0xFFF0) with Feature Reports 0xE0, 0xF0..0xF3
+ *    for live WebHID / Python bridge configuration without leaving Gamepad mode
  *  - Boot-time mode-switch combos (saves new mode to flash when triggered):
  *      * Start (Options) + Square:   PlayStation / Gen 1 DS4 (0x054C:0x05C4)
  *      * Start (Options) + Triangle: Xbox 360 Controller (0x045E:0x028E)
  *      * Start (Options) + Circle:   Switch Pokken Pad (0x0F0D:0x0092)
  *      * Hold PS / Home:             Embedded WebUI Configurator (http://192.168.7.1)
  *      * Normal plug-in:             Boots into last saved mode
- *  - Composite Gamepad + USB Keyboard HID interface (map M1-M4 back paddles to keyboard keys or gamepad buttons)
+ *  - Composite Gamepad + USB Keyboard HID interface (map M1-M4 back paddles to
+ *    logical gamepad buttons 0x00..0x0F or USB HID keyboard keys)
  *  - On-controller WebUI hosted from STM32 flash via TinyUSB RNDIS/ECM + lwIP
  *  - 5-second potentiometer calibration (sticks + L2/R2 triggers) via WebUI
- *  - Live /status JSON diagnostic endpoint for raw GPIO & ADC pin verification
+ *  - Live /status JSON/text diagnostic endpoint for raw GPIO & ADC verification
  */
 
 #include "main.h"
@@ -37,29 +40,23 @@
 #define COL2_PORT GPIOC
 #define COL2_PIN  GPIO_PIN_13
 
-// Flash Config Storage (Last 2KB Page on 256KB STM32L4; adjust page/addr if using 512KB/1MB variant)
-#define FLASH_CONFIG_ADDR  0x0803F800U
-#define FLASH_CONFIG_PAGE  127U
-#define FLASH_MAGIC_WORD   0x45535753U
-
-// Logical bitmasks inside directMask (verify exact face-button bit positions via /status)
-#define MASK_BTN_CIRCLE    (1U << 1)
-#define MASK_BTN_SQUARE    (1U << 2)
-#define MASK_BTN_TRIANGLE  (1U << 3)
-#define MASK_BTN_START     (1U << 5) // Options / Start
-#define MASK_BTN_PS        (1U << 11) // PA10
+// Flash Config Storage (Last 2KB Page on 256KB STM32L433; Page 127 @ 0x0803F800)
+#define FLASH_CONFIG_ADDR  ESWAP_FLASH_CONFIG_ADDR
+#define FLASH_CONFIG_PAGE  ESWAP_FLASH_CONFIG_PAGE
+#define FLASH_MAGIC_WORD   ESWAP_FLASH_MAGIC_WORD
 
 // ============================================================================
-// 2. USB DEVICE MODES & CONFIGURATION STRUCTS
+// 2. GLOBAL STATE
 // ============================================================================
-// Global State
 ControllerConfig cfg;
 ControllerMode activeMode = MODE_DS4_GEN1;
 volatile uint16_t adcDmaBuffer[8];
+uint8_t flashCommitCount = 0;
+uint8_t lastFlashCommitStatus = 0;
+
 static char dynamicHttpResponse[2048];
 static uint32_t lastReportTick = 0;
 
-// Forward Declarations
 void runPotentiometerCalibration(void);
 
 // ============================================================================
@@ -88,13 +85,13 @@ const char EMBEDDED_WEBUI_HTML[] =
 "<form action='/save' method='GET'>"
 "<div class='row'><span>Profile:</span><select name='p'><option value='0'>Profile 1</option><option value='1'>Profile 2</option></select></div>"
 "<div class='row'><span>M1:</span><select name='t0'><option value='1'>Gamepad</option><option value='2'>Keyboard</option><option value='0'>Disabled</option></select>"
-"<select name='c0'><option value='0'>Cross / A</option><option value='1'>Circle / B</option><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='44'>Space</option><option value='225'>Left Shift</option><option value='8'>Key E</option><option value='21'>Key R</option></select></div>"
+"<select name='c0'><option value='0'>Cross / A</option><option value='1'>Circle / B</option><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='12'>D-Pad Up</option><option value='13'>D-Pad Down</option><option value='14'>D-Pad Left</option><option value='15'>D-Pad Right</option><option value='44'>Space</option><option value='225'>Left Shift</option><option value='8'>Key E</option><option value='21'>Key R</option></select></div>"
 "<div class='row'><span>M2:</span><select name='t1'><option value='1'>Gamepad</option><option value='2'>Keyboard</option><option value='0'>Disabled</option></select>"
-"<select name='c1'><option value='1'>Circle / B</option><option value='0'>Cross / A</option><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='225'>Left Shift</option><option value='44'>Space</option><option value='9'>Key F</option><option value='10'>Key G</option></select></div>"
+"<select name='c1'><option value='1'>Circle / B</option><option value='0'>Cross / A</option><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='12'>D-Pad Up</option><option value='13'>D-Pad Down</option><option value='14'>D-Pad Left</option><option value='15'>D-Pad Right</option><option value='225'>Left Shift</option><option value='44'>Space</option><option value='9'>Key F</option><option value='10'>Key G</option></select></div>"
 "<div class='row'><span>M3:</span><select name='t2'><option value='1'>Gamepad</option><option value='2'>Keyboard</option><option value='0'>Disabled</option></select>"
-"<select name='c2'><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='4'>L1 / LB</option><option value='5'>R1 / RB</option><option value='43'>Tab</option><option value='41'>Esc</option><option value='20'>Key Q</option></select></div>"
+"<select name='c2'><option value='2'>Square / X</option><option value='3'>Triangle / Y</option><option value='4'>L1 / LB</option><option value='5'>R1 / RB</option><option value='12'>D-Pad Up</option><option value='13'>D-Pad Down</option><option value='14'>D-Pad Left</option><option value='15'>D-Pad Right</option><option value='43'>Tab</option><option value='41'>Esc</option><option value='20'>Key Q</option></select></div>"
 "<div class='row'><span>M4:</span><select name='t3'><option value='1'>Gamepad</option><option value='2'>Keyboard</option><option value='0'>Disabled</option></select>"
-"<select name='c3'><option value='3'>Triangle / Y</option><option value='2'>Square / X</option><option value='10'>L3</option><option value='11'>R3</option><option value='6'>Key C</option><option value='25'>Key V</option><option value='40'>Enter</option></select></div>"
+"<select name='c3'><option value='3'>Triangle / Y</option><option value='2'>Square / X</option><option value='10'>L3</option><option value='11'>R3</option><option value='12'>D-Pad Up</option><option value='13'>D-Pad Down</option><option value='14'>D-Pad Left</option><option value='15'>D-Pad Right</option><option value='6'>Key C</option><option value='25'>Key V</option><option value='40'>Enter</option></select></div>"
 "<button type='submit'>Save To Controller Flash</button></form></div>"
 
 "<div class='card'><h3>3. Live Hardware Pin & ADC Monitor</h3>"
@@ -130,38 +127,11 @@ void setDefaultCalibration(void) {
 
 void loadConfigFromFlash(void) {
   memcpy(&cfg, (void*)FLASH_CONFIG_ADDR, sizeof(ControllerConfig));
-  if (cfg.magic != FLASH_MAGIC_WORD) {
-    memset(&cfg, 0, sizeof(ControllerConfig));
-    cfg.magic = FLASH_MAGIC_WORD;
-    cfg.activeProfile = 0;
-    cfg.savedBootMode = MODE_DS4_GEN1; // Default to Gen 1 DualShock 4
-
-    // Profile 0: Standard Face Buttons (Cross, Circle, Square, Triangle)
-    cfg.profiles[0][0] = (BackBtnBind){1, 0};
-    cfg.profiles[0][1] = (BackBtnBind){1, 1};
-    cfg.profiles[0][2] = (BackBtnBind){1, 2};
-    cfg.profiles[0][3] = (BackBtnBind){1, 3};
-
-    // Profile 1: PC Keyboard Keys (Space, Left Shift, E, R)
-    cfg.profiles[1][0] = (BackBtnBind){2, 0x2C}; // Space
-    cfg.profiles[1][1] = (BackBtnBind){2, 0xE1}; // Left Shift
-    cfg.profiles[1][2] = (BackBtnBind){2, 0x08}; // E
-    cfg.profiles[1][3] = (BackBtnBind){2, 0x15}; // R
-
-    setDefaultCalibration();
-  }
-
-  if (cfg.activeProfile >= 2U) {
-    cfg.activeProfile = 0;
-  }
-
-  // Guard against corrupt mode values in flash
-  if (cfg.savedBootMode > MODE_SWITCH) {
-    cfg.savedBootMode = MODE_DS4_GEN1;
-  }
+  eswap_config_sanitize(&cfg);
 }
 
 void saveConfigToFlash(void) {
+  eswap_config_sanitize(&cfg);
   HAL_FLASH_Unlock();
   FLASH_EraseInitTypeDef eraseInit = {
     .TypeErase = FLASH_TYPEERASE_PAGES,
@@ -170,14 +140,23 @@ void saveConfigToFlash(void) {
     .NbPages   = 1
   };
   uint32_t pageError = 0;
+  bool ok = false;
   if (HAL_FLASHEx_Erase(&eraseInit, &pageError) == HAL_OK) {
     uint64_t* src = (uint64_t*)&cfg;
     size_t doubleWords = (sizeof(ControllerConfig) + 7U) / 8U;
+    ok = true;
     for (size_t i = 0; i < doubleWords; i++) {
-      HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, FLASH_CONFIG_ADDR + (i * 8U), src[i]);
+      if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD,
+                            FLASH_CONFIG_ADDR + (i * 8U),
+                            src[i]) != HAL_OK) {
+        ok = false;
+        break;
+      }
     }
   }
   HAL_FLASH_Lock();
+  flashCommitCount++;
+  lastFlashCommitStatus = ok ? 1U : 0U;
 }
 
 // ============================================================================
@@ -364,11 +343,11 @@ int fs_open_custom(struct fs_file *file, const char *name) {
     const char* savedStr = (cfg.savedBootMode <= MODE_SWITCH) ? modeNames[cfg.savedBootMode] : "PlayStation (Gen 1 DS4)";
     int len = snprintf(dynamicHttpResponse, sizeof(dynamicHttpResponse),
       "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-      "Saved Boot Mode: %s\n"
+      "Saved Boot Mode: %s | Active Profile: %u\n"
       "directMask: 0x%03lX  |  backPaddles (M1..M4): 0x%X\n"
       "ADC Raw [LX,LY,RX,RY,L2,R2]: %u, %u, %u, %u, %u, %u\n"
       "Calibrated [LX,LY,RX,RY,L2,R2]: %u, %u, %u, %u, %u, %u",
-      savedStr, (unsigned long)st.directMask, st.backPaddles,
+      savedStr, (unsigned)cfg.activeProfile, (unsigned long)st.directMask, st.backPaddles,
       readRawADCChannel(0), readRawADCChannel(1), readRawADCChannel(2),
       readRawADCChannel(3), readRawADCChannel(4), readRawADCChannel(5),
       getCalibratedStick8(0), getCalibratedStick8(1), getCalibratedStick8(2),
@@ -437,21 +416,7 @@ void pollGamepadAndKeyboard1000Hz(void) {
   lastReportTick = now;
 
   RawHardwareState hw = scanESwapButtons();
-  uint16_t buttons = (uint16_t)(hw.directMask & 0x0FFFU);
-  uint8_t keycodes[6] = {0};
-  uint8_t keyCount = 0;
-
-  // Apply active profile mappings for M1..M4 back paddles
-  for (int m = 0; m < 4; m++) {
-    if (hw.backPaddles & (1U << m)) {
-      BackBtnBind bind = cfg.profiles[cfg.activeProfile][m];
-      if (bind.type == 1 && bind.code < 16) {
-        buttons |= (1U << bind.code);
-      } else if (bind.type == 2 && bind.code != 0 && keyCount < 6) {
-        keycodes[keyCount++] = bind.code;
-      }
-    }
-  }
+  TranslatedHidState hid = eswap_translate_inputs(&cfg, hw.directMask, hw.backPaddles);
 
   // Send Gamepad Report on Interface 0 (Report ID 1)
   if (tud_hid_n_ready(0)) {
@@ -460,19 +425,19 @@ void pollGamepadAndKeyboard1000Hz(void) {
       getCalibratedStick8(1),   // LY (0..255)
       getCalibratedStick8(2),   // RX (0..255)
       getCalibratedStick8(3),   // RY (0..255)
-      0x08,                     // D-Pad Hat (0x08 = neutral; map D-Pad bits here once verified via /status)
-      (uint8_t)(buttons & 0xFF),
-      (uint8_t)((buttons >> 8) & 0xFF),
+      hid.hat,                  // D-Pad Hat (0..7 or 0x08 neutral)
+      (uint8_t)(hid.buttons & 0xFFU),
+      (uint8_t)((hid.buttons >> 8) & 0xFFU),
       getCalibratedTrigger8(0), // L2 (0..255)
       getCalibratedTrigger8(1), // R2 (0..255)
       0x00
     };
-    tud_hid_n_report(0, 1, report, sizeof(report));
+    tud_hid_n_report(0, ESWAP_REPORT_ID_GAMEPAD, report, sizeof(report));
   }
 
   // Send Keyboard Report on Interface 1 (Report ID 2)
   if (tud_hid_n_ready(1)) {
-    tud_hid_n_keyboard_report(1, 2, 0, keycodes);
+    tud_hid_n_keyboard_report(1, ESWAP_REPORT_ID_KEYBOARD, 0, hid.keycodes);
   }
 }
 
@@ -505,35 +470,7 @@ int main(void) {
   // Detect boot-time button combinations at USB plug-in
   RawHardwareState bootState = scanESwapButtons();
   bool modeChanged = false;
-
-  if (bootState.directMask & MASK_BTN_PS) {
-    // PS / Home held -> Transient WebUI mode (preserves saved console mode in flash)
-    activeMode = MODE_WEBUI;
-  } else if ((bootState.directMask & (MASK_BTN_START | MASK_BTN_SQUARE)) == (MASK_BTN_START | MASK_BTN_SQUARE)) {
-    // Start + Square -> PlayStation (Gen 1 DS4)
-    activeMode = MODE_DS4_GEN1;
-    if (cfg.savedBootMode != MODE_DS4_GEN1) {
-      cfg.savedBootMode = MODE_DS4_GEN1;
-      modeChanged = true;
-    }
-  } else if ((bootState.directMask & (MASK_BTN_START | MASK_BTN_TRIANGLE)) == (MASK_BTN_START | MASK_BTN_TRIANGLE)) {
-    // Start + Triangle -> Xbox 360
-    activeMode = MODE_XBOX360;
-    if (cfg.savedBootMode != MODE_XBOX360) {
-      cfg.savedBootMode = MODE_XBOX360;
-      modeChanged = true;
-    }
-  } else if ((bootState.directMask & (MASK_BTN_START | MASK_BTN_CIRCLE)) == (MASK_BTN_START | MASK_BTN_CIRCLE)) {
-    // Start + Circle -> Nintendo Switch
-    activeMode = MODE_SWITCH;
-    if (cfg.savedBootMode != MODE_SWITCH) {
-      cfg.savedBootMode = MODE_SWITCH;
-      modeChanged = true;
-    }
-  } else {
-    // No mode combo held -> Restore last saved console mode from STM32 flash
-    activeMode = (ControllerMode)cfg.savedBootMode;
-  }
+  activeMode = eswap_resolve_boot_mode(&cfg, bootState.directMask, &modeChanged);
 
   // Only erase/write flash when the user actually switched to a different mode
   if (modeChanged) {
@@ -541,6 +478,7 @@ int main(void) {
   }
 
   tusb_init(0, NULL);
+  MX_ADC1_DMA_Init();
 
   if (activeMode == MODE_WEBUI) {
     lwip_init();
@@ -550,16 +488,6 @@ int main(void) {
     dhserv_init(&dhcp_config);
     httpd_init();
   }
-
-  uint32_t usbStartTick = HAL_GetTick();
-  while ((HAL_GetTick() - usbStartTick) < 250U) {
-    tud_task();
-    if (activeMode == MODE_WEBUI) {
-      sys_check_timeouts();
-    }
-  }
-
-  MX_ADC1_DMA_Init();
 
   while (1) {
     tud_task();
