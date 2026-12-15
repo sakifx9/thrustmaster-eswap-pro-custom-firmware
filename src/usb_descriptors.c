@@ -9,7 +9,7 @@
 #define STR_SERIAL 3
 #define STR_INTERFACE 4
 
-#define HID_CONFIG_LENGTH (TUD_CONFIG_DESC_LEN + 2 * TUD_HID_DESC_LEN)
+#define HID_CONFIG_LENGTH (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN + TUD_HID_DESC_LEN)
 #define NET_CONFIG_LENGTH (TUD_CONFIG_DESC_LEN + TUD_RNDIS_DESC_LEN)
 
 static uint8_t const gamepadReportDescriptor[] = {
@@ -18,43 +18,38 @@ static uint8_t const gamepadReportDescriptor[] = {
   0x09, 0x05,       // Usage (Game Pad)
   0xA1, 0x01,       // Collection (Application)
   0x85, 0x01,       //   Report ID (1)
-  0x05, 0x01,       //   Usage Page (Generic Desktop)
-  0x09, 0x30,       //   Usage (X)
-  0x09, 0x31,       //   Usage (Y)
-  0x09, 0x33,       //   Usage (Rx)
-  0x09, 0x34,       //   Usage (Ry)
+  0x09, 0x30,       //   Usage (X - Left Stick X)
+  0x09, 0x31,       //   Usage (Y - Left Stick Y)
+  0x09, 0x32,       //   Usage (Z - Right Stick X)
+  0x09, 0x35,       //   Usage (Rz - Right Stick Y)
   0x15, 0x00,       //   Logical Minimum (0)
   0x26, 0xFF, 0x00, //   Logical Maximum (255)
   0x75, 0x08,       //   Report Size (8)
   0x95, 0x04,       //   Report Count (4)
   0x81, 0x02,       //   Input (Data, Variable, Absolute)
-  0x09, 0x39,       //   Usage (Hat switch)
+  0x09, 0x39,       //   Usage (Hat switch - D-Pad)
   0x15, 0x00,       //   Logical Minimum (0)
-  0x25, 0x08,       //   Logical Maximum (8)
+  0x25, 0x07,       //   Logical Maximum (7)
   0x35, 0x00,       //   Physical Minimum (0)
   0x46, 0x3B, 0x01, //   Physical Maximum (315)
-  0x65, 0x14,       //   Unit (Degrees)
+  0x65, 0x14,       //   Unit (Eng Rot: Angular Pos)
   0x75, 0x04,       //   Report Size (4)
   0x95, 0x01,       //   Report Count (1)
   0x81, 0x42,       //   Input (Data, Variable, Absolute, Null State)
-  0x65, 0x00,       //   Unit (None)
-  0x75, 0x04,       //   Report Size (4)
+  0x75, 0x04,       //   Report Size (4 - Padding)
   0x95, 0x01,       //   Report Count (1)
   0x81, 0x03,       //   Input (Constant, Variable, Absolute)
   0x05, 0x09,       //   Usage Page (Button)
-  0x19, 0x01,       //   Usage Minimum (1)
-  0x29, 0x0C,       //   Usage Maximum (12)
+  0x19, 0x01,       //   Usage Minimum (Button 1)
+  0x29, 0x10,       //   Usage Maximum (Button 16)
   0x15, 0x00,       //   Logical Minimum (0)
   0x25, 0x01,       //   Logical Maximum (1)
   0x75, 0x01,       //   Report Size (1)
-  0x95, 0x0C,       //   Report Count (12)
+  0x95, 0x10,       //   Report Count (16)
   0x81, 0x02,       //   Input (Data, Variable, Absolute)
-  0x75, 0x04,       //   Report Size (4)
-  0x95, 0x01,       //   Report Count (1)
-  0x81, 0x03,       //   Input (Constant, Variable, Absolute)
-  0x05, 0x01,       //   Usage Page (Generic Desktop)
-  0x09, 0x32,       //   Usage (Z)
-  0x09, 0x35,       //   Usage (Rz)
+  0x05, 0x02,       //   Usage Page (Simulation Controls)
+  0x09, 0xC5,       //   Usage (Brake - L2)
+  0x09, 0xC4,       //   Usage (Accelerator - R2)
   0x15, 0x00,       //   Logical Minimum (0)
   0x26, 0xFF, 0x00, //   Logical Maximum (255)
   0x75, 0x08,       //   Report Size (8)
@@ -107,64 +102,61 @@ static uint8_t const keyboardReportDescriptor[] = {
 static uint8_t const hidConfiguration[] = {
   TUD_CONFIG_DESCRIPTOR(1, 2, 0, HID_CONFIG_LENGTH,
                         TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
-  TUD_HID_DESCRIPTOR(0, 0, sizeof(gamepadReportDescriptor), 0x81, 64, 1),
-  TUD_HID_DESCRIPTOR(1, 0, sizeof(keyboardReportDescriptor), 0x82, 16, 1)
+  TUD_HID_DESCRIPTOR(0, 0, HID_ITF_PROTOCOL_NONE,
+                     sizeof(gamepadReportDescriptor), 0x81, 64, 1),
+  TUD_HID_DESCRIPTOR(1, 0, HID_ITF_PROTOCOL_NONE,
+                     sizeof(keyboardReportDescriptor), 0x82, 16, 1)
 };
 
 static uint8_t const networkConfiguration[] = {
-  TUD_CONFIG_DESCRIPTOR(1, 2, 0, NET_CONFIG_LENGTH,
-                        TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
+  TUD_CONFIG_DESCRIPTOR(1, 2, 0, NET_CONFIG_LENGTH, 0, 100),
   TUD_RNDIS_DESCRIPTOR(0, STR_INTERFACE, 0x81, 8, 0x02, 0x82, 64)
 };
 
-static tusb_desc_device_t deviceDescriptor = {
-  .bLength = sizeof(tusb_desc_device_t),
-  .bDescriptorType = TUSB_DESC_DEVICE,
-  .bcdUSB = 0x0200,
-  .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
-  .bcdDevice = 0x0100,
-  .iManufacturer = STR_MANUFACTURER,
-  .iProduct = STR_PRODUCT,
-  .iSerialNumber = STR_SERIAL,
-  .bNumConfigurations = 1
-};
-
 uint8_t const *tud_descriptor_device_cb(void) {
-  deviceDescriptor.idVendor = 0x054C;
-  deviceDescriptor.idProduct = 0x05C4;
-  deviceDescriptor.bDeviceClass = 0;
-  deviceDescriptor.bDeviceSubClass = 0;
-  deviceDescriptor.bDeviceProtocol = 0;
+  static tusb_desc_device_t deviceDescriptor = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bDeviceClass = 0x00,
+    .bDeviceSubClass = 0x00,
+    .bDeviceProtocol = 0x00,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = 0x054C,
+    .idProduct = 0x05C4,
+    .bcdDevice = 0x0100,
+    .iManufacturer = STR_MANUFACTURER,
+    .iProduct = STR_PRODUCT,
+    .iSerialNumber = STR_SERIAL,
+    .bNumConfigurations = 1
+  };
 
-  switch (activeMode) {
-    case MODE_XBOX360:
-      deviceDescriptor.idVendor = 0x045E;
-      deviceDescriptor.idProduct = 0x028E;
-      break;
-    case MODE_SWITCH:
-      deviceDescriptor.idVendor = 0x0F0D;
-      deviceDescriptor.idProduct = 0x0092;
-      break;
-    case MODE_WEBUI:
-      deviceDescriptor.idVendor = 0xCafe;
-      deviceDescriptor.idProduct = 0x4018;
-      deviceDescriptor.bDeviceClass = TUSB_CLASS_MISC;
-      deviceDescriptor.bDeviceSubClass = MISC_SUBCLASS_COMMON;
-      deviceDescriptor.bDeviceProtocol = MISC_PROTOCOL_IAD;
-      break;
-    case MODE_DS4_GEN1:
-    default:
-      break;
+  if (activeMode == MODE_XBOX360) {
+    deviceDescriptor.idVendor = 0x045E;
+    deviceDescriptor.idProduct = 0x028E;
+  } else if (activeMode == MODE_SWITCH) {
+    deviceDescriptor.idVendor = 0x0F0D;
+    deviceDescriptor.idProduct = 0x0092;
+  } else if (activeMode == MODE_WEBUI) {
+    deviceDescriptor.bDeviceClass = TUSB_CLASS_MISC;
+    deviceDescriptor.bDeviceSubClass = MISC_SUBCLASS_COMMON;
+    deviceDescriptor.bDeviceProtocol = MISC_PROTOCOL_IAD;
+    deviceDescriptor.idVendor = 0x1209;
+    deviceDescriptor.idProduct = 0x4E53;
+  } else {
+    deviceDescriptor.idVendor = 0x054C;
+    deviceDescriptor.idProduct = 0x05C4;
   }
 
   return (uint8_t const *)&deviceDescriptor;
 }
 
 uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
-  if (index != 0) {
-    return NULL;
+  (void)index;
+  if (activeMode == MODE_WEBUI) {
+    return networkConfiguration;
   }
-  return activeMode == MODE_WEBUI ? networkConfiguration : hidConfiguration;
+  return hidConfiguration;
 }
 
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) {
@@ -204,30 +196,32 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
 uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
   (void)langid;
   static const char *const strings[] = {
-    (const char[]){0x09, 0x04},
+    "",
     "Thrustmaster",
     "eSwap Pro Custom Firmware",
     "STM32L433",
-    "Network Interface"
+    "eSwap Pro WebUI Network"
   };
   static uint16_t descriptor[32];
+  uint8_t count = 0;
 
   if (index == 0) {
-    descriptor[0] = (uint16_t)((TUSB_DESC_STRING << 8) | 4);
     descriptor[1] = 0x0409;
-    return descriptor;
-  }
-  if (index >= sizeof(strings) / sizeof(strings[0]) || strings[index] == NULL) {
-    return NULL;
+    count = 1;
+  } else {
+    if (index >= (sizeof(strings) / sizeof(strings[0]))) {
+      return NULL;
+    }
+    const char *str = strings[index];
+    count = (uint8_t)strlen(str);
+    if (count > 31) {
+      count = 31;
+    }
+    for (uint8_t i = 0; i < count; i++) {
+      descriptor[i + 1] = (uint8_t)str[i];
+    }
   }
 
-  size_t count = strlen(strings[index]);
-  if (count > 31) {
-    count = 31;
-  }
-  for (size_t i = 0; i < count; i++) {
-    descriptor[1 + i] = (uint8_t)strings[index][i];
-  }
   descriptor[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * count + 2));
   return descriptor;
 }
