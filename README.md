@@ -38,6 +38,10 @@ git clone --depth 1 --branch STABLE-2_2_0_RELEASE https://github.com/lwip-tcpip/
 make -j"$(nproc)"
 ```
 
+Pushing to `main` publishes a `build-*` release. To publish a versioned release,
+push a `v*` tag (for example, `v1.0.0`); the workflow attaches the `.bin`, `.hex`,
+and `.elf` firmware images.
+
 ## Contributors
 
 * **Sakif (`@sakifx9`)** — Project creator & hardware reverse engineering
